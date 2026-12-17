@@ -94,3 +94,5 @@ to `/etc/systemd/system/` again and run `sudo systemctl daemon-reload` before re
 
 If your VM's user isn't `ubuntu` (for example an Oracle Linux image uses `opc`), change `User=`
 and the paths in `roles-bot.service` to match.
+
+For day-to-day commands (deploying changes, logs, token rotation, backups), see [CHEATSHEET.md](CHEATSHEET.md).
