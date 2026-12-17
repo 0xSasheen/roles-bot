@@ -14,6 +14,7 @@ Safety rules the bot follows:
 from __future__ import annotations
 
 import json
+import random
 import logging
 import os
 import re
@@ -29,7 +30,6 @@ TOKEN = os.getenv("DISCORD_TOKEN")
 GUILD_ID = os.getenv("GUILD_ID")  # optional: makes slash commands show up instantly in one server
 MAX_GAME_ROLES = int(os.getenv("MAX_GAME_ROLES", "75"))
 NAME_MAX_LEN = 32
-GAME_ROLE_COLOR = discord.Color.from_str(os.getenv("GAME_ROLE_COLOR", "#5865F2"))
 
 DATA_FILE = Path(__file__).with_name("data") / "game_roles.json"
 
@@ -99,6 +99,11 @@ def is_safe(role: discord.Role) -> bool:
     )
 
 
+def random_color() -> discord.Color:
+    """A random bright-ish colour that reads well on both light and dark themes."""
+    return discord.Color.from_hsv(random.random(), random.uniform(0.55, 0.85), random.uniform(0.80, 0.95))
+
+
 def clean_name(raw: str) -> str | None:
     name = re.sub(r"\s+", " ", raw).strip()
     name = name.replace("@", "")  # avoid names like "@everyone"
@@ -158,15 +163,16 @@ async def reply(interaction: discord.Interaction, text: str, *, public: bool = F
 
 # --------------------------------------------------------------------------- commands
 
-@bot.tree.command(name="newgame", description="Create a pingable role for a game (you join it automatically)")
-@app_commands.describe(name="Name of the game, e.g. Valorant")
+@bot.tree.command(name="newrole", description="Create a pingable game role (you get it automatically)")
+@app_commands.rename(role_name="role")
+@app_commands.describe(role_name="Name of the game role, e.g. Valorant")
 @app_commands.guild_only()
 @app_commands.checks.cooldown(1, 60.0, key=lambda i: (i.guild_id, i.user.id))
-async def newgame(interaction: discord.Interaction, name: str) -> None:
+async def newrole(interaction: discord.Interaction, role_name: str) -> None:
     guild = interaction.guild
     assert guild is not None and isinstance(interaction.user, discord.Member)
 
-    clean = clean_name(name)
+    clean = clean_name(role_name)
     if clean is None:
         return await reply(interaction, f"Pick a name between 1 and {NAME_MAX_LEN} characters (and not everyone/here).")
 
@@ -174,7 +180,7 @@ async def newgame(interaction: discord.Interaction, name: str) -> None:
     if any(r.name.lower() == clean.lower() for r in guild.roles):
         existing = find_game_role(guild, clean)
         if existing:
-            return await reply(interaction, f"{existing.mention} already exists. Use `/join` to get it.")
+            return await reply(interaction, f"{existing.mention} already exists. Use `/subscribe` to get it.")
         return await reply(interaction, f"There's already a server role called **{clean}**. Try a different name.")
 
     if len(game_roles(guild)) >= MAX_GAME_ROLES:
@@ -183,63 +189,65 @@ async def newgame(interaction: discord.Interaction, name: str) -> None:
     role = await guild.create_role(
         name=clean,
         permissions=discord.Permissions.none(),
-        colour=GAME_ROLE_COLOR,
+        colour=random_color(),
         mentionable=True,
         hoist=False,
-        reason=f"Game role created via /newgame by {interaction.user} ({interaction.user.id})",
+        reason=f"Game role created via /newrole by {interaction.user} ({interaction.user.id})",
     )
     store.add(guild.id, role.id)
     await interaction.user.add_roles(role, reason="Created this game role")
-    await reply(interaction, f"Created {role.mention} and added you to it. Others can `/join` it now.", public=True)
+    await reply(interaction, f"Created {role.mention} and added you to it. Others can `/subscribe` to it now.", public=True)
 
 
-@bot.tree.command(name="join", description="Join a game role so you get pinged for it")
-@app_commands.describe(game="The game to join")
-@app_commands.autocomplete(game=game_autocomplete)
+@bot.tree.command(name="subscribe", description="Subscribe to a game role so you get pinged for it")
+@app_commands.rename(role_name="role")
+@app_commands.describe(role_name="The game role to subscribe to")
+@app_commands.autocomplete(role_name=game_autocomplete)
 @app_commands.guild_only()
-async def join(interaction: discord.Interaction, game: str) -> None:
+async def subscribe(interaction: discord.Interaction, role_name: str) -> None:
     guild = interaction.guild
     assert guild is not None and isinstance(interaction.user, discord.Member)
 
-    role = find_game_role(guild, game)
+    role = find_game_role(guild, role_name)
     if role is None:
-        return await reply(interaction, "That isn't a game role. See `/games` for the list, or make one with `/newgame`.")
+        return await reply(interaction, "That isn't a game role. See `/roles` for the list, or make one with `/newrole`.")
     if not is_safe(role):
         return await reply(interaction, f"{role.mention} has permissions now, so I won't hand it out. Ask an admin.")
     if role in interaction.user.roles:
         return await reply(interaction, f"You already have {role.mention}.")
 
-    await interaction.user.add_roles(role, reason="/join")
-    await reply(interaction, f"You joined {role.mention}.")
+    await interaction.user.add_roles(role, reason="/subscribe")
+    await reply(interaction, f"You subscribed to {role.mention}. You'll get pinged when someone mentions it.")
 
 
-@bot.tree.command(name="leave", description="Leave a game role")
-@app_commands.describe(game="The game to leave")
-@app_commands.autocomplete(game=game_autocomplete)
+@bot.tree.command(name="unsubscribe", description="Unsubscribe from a game role")
+@app_commands.rename(role_name="role")
+@app_commands.describe(role_name="The game role to unsubscribe from")
+@app_commands.autocomplete(role_name=game_autocomplete)
 @app_commands.guild_only()
-async def leave(interaction: discord.Interaction, game: str) -> None:
+async def unsubscribe(interaction: discord.Interaction, role_name: str) -> None:
     guild = interaction.guild
     assert guild is not None and isinstance(interaction.user, discord.Member)
 
-    role = find_game_role(guild, game)
+    role = find_game_role(guild, role_name)
     if role is None:
         return await reply(interaction, "That isn't a game role.")
     if role not in interaction.user.roles:
         return await reply(interaction, f"You don't have {role.mention}.")
 
-    await interaction.user.remove_roles(role, reason="/leave")
-    await reply(interaction, f"You left {role.mention}.")
+    await interaction.user.remove_roles(role, reason="/unsubscribe")
+    await reply(interaction, f"You unsubscribed from {role.mention}.")
 
 
-@bot.tree.command(name="games", description="List all game roles")
+@bot.tree.command(name="roles", description="List all game roles")
 @app_commands.guild_only()
-async def games(interaction: discord.Interaction) -> None:
+async def list_roles(interaction: discord.Interaction) -> None:
     guild = interaction.guild
     assert guild is not None and isinstance(interaction.user, discord.Member)
 
     roles = game_roles(guild)
     if not roles:
-        return await reply(interaction, "No game roles yet. Make one with `/newgame`.")
+        return await reply(interaction, "No game roles yet. Make one with `/newrole`.")
     mine = set(interaction.user.roles)
     lines = [f"{'✅' if r in mine else '▫️'} {r.mention}" for r in roles]
     await reply(interaction, "**Game roles** (✅ = you have it)\n" + "\n".join(lines))
@@ -247,29 +255,30 @@ async def games(interaction: discord.Interaction) -> None:
 
 # ---- admin-only (hidden from people without Manage Roles; adjustable in Server Settings > Integrations)
 
-@bot.tree.command(name="deletegame", description="(Admin) Delete a game role")
-@app_commands.describe(game="The game role to delete")
-@app_commands.autocomplete(game=game_autocomplete)
+@bot.tree.command(name="deleterole", description="(Admin) Delete a game role")
+@app_commands.rename(role_name="role")
+@app_commands.describe(role_name="The game role to delete")
+@app_commands.autocomplete(role_name=game_autocomplete)
 @app_commands.guild_only()
 @app_commands.default_permissions(manage_roles=True)
-async def deletegame(interaction: discord.Interaction, game: str) -> None:
+async def deleterole(interaction: discord.Interaction, role_name: str) -> None:
     guild = interaction.guild
     assert guild is not None
 
-    role = find_game_role(guild, game)
+    role = find_game_role(guild, role_name)
     if role is None:
         return await reply(interaction, "That isn't a game role, so I won't delete it.")
     name = role.name
-    await role.delete(reason=f"/deletegame by {interaction.user} ({interaction.user.id})")
+    await role.delete(reason=f"/deleterole by {interaction.user} ({interaction.user.id})")
     store.remove(guild.id, role.id)
     await reply(interaction, f"Deleted the **{name}** game role.", public=True)
 
 
-@bot.tree.command(name="adoptgame", description="(Admin) Turn an existing permission-less role into a game role")
+@bot.tree.command(name="adoptrole", description="(Admin) Turn an existing permission-less role into a game role")
 @app_commands.describe(role="An existing role with no permissions")
 @app_commands.guild_only()
 @app_commands.default_permissions(manage_roles=True)
-async def adoptgame(interaction: discord.Interaction, role: discord.Role) -> None:
+async def adoptrole(interaction: discord.Interaction, role: discord.Role) -> None:
     guild = interaction.guild
     assert guild is not None
 
@@ -278,7 +287,7 @@ async def adoptgame(interaction: discord.Interaction, role: discord.Role) -> Non
     if guild.me.top_role <= role:
         return await reply(interaction, f"{role.mention} is above my role. Drag my role higher in Server Settings > Roles first.")
     if not role.mentionable:
-        await role.edit(mentionable=True, reason=f"/adoptgame by {interaction.user}")
+        await role.edit(mentionable=True, reason=f"/adoptrole by {interaction.user}")
     store.add(guild.id, role.id)
     await reply(interaction, f"{role.mention} is now a game role.", public=True)
 

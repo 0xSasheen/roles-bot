@@ -5,12 +5,12 @@ mentionable roles with no permissions that people can `@ping` to get a party tog
 
 | Command | Who | What it does |
 |---|---|---|
-| `/newgame name` | everyone | Creates a mentionable game role and adds you to it (1 per minute per person) |
-| `/join game` | everyone | Gives you a game role (autocompletes) |
-| `/leave game` | everyone | Removes a game role from you |
-| `/games` | everyone | Lists the game roles and which ones you have |
-| `/deletegame game` | Manage Roles | Deletes a game role |
-| `/adoptgame role` | Manage Roles | Turns an existing role with no permissions into a game role |
+| `/newrole role` | everyone | Creates a mentionable game role in a random colour and gives it to you (1 per minute per person) |
+| `/subscribe role` | everyone | Gives you a game role so you get pinged for it (autocompletes) |
+| `/unsubscribe role` | everyone | Removes a game role from you |
+| `/roles` | everyone | Lists the game roles and which ones you have |
+| `/deleterole role` | Manage Roles | Deletes a game role |
+| `/adoptrole role` | Manage Roles | Turns an existing role with no permissions into a game role |
 
 **Safety:** the bot keeps a list of the roles it treats as game roles (`data/game_roles.json`)
 and never touches any other role. Game roles are created with zero permissions, and if someone
