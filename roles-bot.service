@@ -1,0 +1,20 @@
+[Unit]
+Description=Discord game roles bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/roles-bot
+ExecStart=/home/ubuntu/roles-bot/.venv/bin/python bot.py
+Restart=always
+RestartSec=10
+# Hardening: the bot only needs to write its own data/ folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/home/ubuntu/roles-bot/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
